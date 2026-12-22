@@ -38,6 +38,99 @@ functions{
         matrix[n, Lo * Co] out = to_matrix(Z, n, Lo * Co);
         return out;
     }
+
+    // @laplace
+    // @brief 1 x 1 convolution: mixes the channels at every position.
+    // @param A Maps, n x (L C).
+    // @param W Weights, Co x C: one row per output channel.
+    // @param b Biases, length Co.
+    // @return Maps on the same grid, n x (L Co).
+    // @math Z_{i \ell o} = b_o + \sum_k W_{ok} A_{i \ell k}
+    pub matrix conv_pointwise(matrix A, matrix W, vector b){
+        int N = rows(A);
+        int C = cols(W);
+        int L = cols(A) / C;
+        int Co = rows(W);
+        
+        // Regroup 
+        matrix[N * L, C] M = to_matrix(A,N * L, C);
+
+        // Act on k, add bias
+        matrix[N * L, Co] Z = add_bias(M * W', b);
+
+        // Regroup 
+        matrix[N, L * Co] out = to_matrix(Z, N, L * Co); 
+
+        return out;
+    }
+
+    // @laplace
+    // @brief Depthwise convolution: each channel has its own filter, channels do not mix.
+    // @param A Maps, n x (L C).
+    // @param E Patch operator from argus.patches, (Lo K) x L.
+    // @param W Filters, C x K: one row per channel.
+    // @param b Biases, length C.
+    // @return Maps, n x (Lo C).
+    // @math Z_{i \ell_o k} = b_k + \sum_\kappa W_{k \kappa} \tilde{A}_{i, \ell(\ell_o, \kappa), k}
+    pub matrix conv_depthwise(matrix A, matrix E, matrix W, vector b){
+          int L  = cols(E);            // H·W  (input pixels per channel)
+          int C  = cols(A) / L;        // input channels
+          int N  = rows(A);            // number of images
+          int K  = cols(W);            // W is C x K → K = k_h·k_w
+          int Lo = rows(E) / K;        // output positions
+          int Co = rows(W);            // = C  (depthwise keeps channel count)
+
+        // Put pixels in rows, (channel, image) in columns
+        matrix[L, C * N] M = to_matrix(A', L, C * N);
+        
+        // Pick the pixels: each row is one (output pos, filter cell), each column one (channel, image
+        matrix[Lo * K, C * N] Q = to_matrix(E * M, Lo * K, C * N);
+
+        // Reorganize
+        matrix[Lo, K * C * N] Q_new = to_matrix(Q, Lo, K * C * N);
+        matrix[K * C, N * Lo] T = to_matrix(Q_new', K * C, N * Lo);
+
+        // Rotate and scale the rows regroup
+        matrix[K, C * N * Lo] S = to_matrix(diag_matrix(to_vector(W')) * T, K, C * N * Lo);
+
+        // Sum over K 
+        vector[C * N * Lo] sum_kappa = S' * rep_vector(1.0, K);
+
+        // regroup, rotate, add
+        matrix[C, N * Lo] V = to_matrix(sum_kappa, C, N * Lo);
+        matrix[N * Lo, C] Z = add_bias(V', b);
+
+        // reshape to (N, Lo * Co)
+        matrix[N, Lo * Co] out = to_matrix(Z, N, Lo * Co);
+        
+        return out;
+    }
+
+    // @laplace
+    // @brief Layer normalisation: every row gets mean 0 and variance 1.
+    // @param A Values, n x D.
+    // @param eps Added to the variance (1e-5 is usual).
+    // @return Same shape as A.
+    // @math (A_{ij} - \mu_i) / \sqrt{v_i + \epsilon}
+    pub matrix norm_layer(matrix A, real eps){
+        int D = cols(A);
+        int N = rows(A);
+
+        // Sum j away A
+        vector[N] mu = A * rep_vector(1, D) / D;
+        
+        // Centred
+        matrix[N, D] C = A - to_matrix(mu .* rep_vector(1, D), N, D)';
+
+        // Variance of each row
+        vector[N] v = rows_dot_self(C) / D;
+
+        // Scale the rows
+        matrix[N, D] out = diag_matrix(pow(v + eps, -1/2)) * C;
+
+        return out;
+
+    }
     
     // @laplace
     // @brief Average pooling, or any other linear map of the grid positions, for each channel.
