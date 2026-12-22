@@ -1,0 +1,38 @@
+functions{
+    // @laplace
+    // @brief ReLU activation max(0, z), element by element.
+    // @param Z Values before the activation, any shape.
+    // @return max(0, Z), same shape.
+    // @math \phi(z) = \max(0, z)
+    pub matrix act_relu(matrix Z){
+        return to_matrix(fmax(to_vector(Z), 0), rows(Z), cols(Z));
+    }
+
+    // @laplace
+    // @brief Leaky ReLU: z where z > 0, slope * z elsewhere.
+    // @param Z Values before the activation, any shape.
+    // @param slope Slope of the negative side, from 0 to 1 (0.1 is usual).
+    // @return Same shape as Z.
+    // @math \phi(z) = \max(a z, z)
+    pub matrix act_leaky_relu(matrix Z, real slope){
+        return to_matrix(fmax(to_vector(Z) * slope, to_vector(Z)), rows(Z), cols(Z));
+    }
+
+    // @laplace
+    // @brief SiLU (swish) activation z * logistic(z), element by element; the default.
+    // @param Z Values before the activation, any shape.
+    // @return Same shape as Z, each element >= -0.2785.
+    // @math \phi(z) = \frac{z}{1 + e^{-z}}
+    pub matrix act_silu(matrix Z){
+        return to_matrix(to_vector(Z) ./ (1 + exp(-to_vector(Z))), rows(Z), cols(Z));
+    }
+
+    // @laplace
+    // @brief GELU activation z * Phi(z), element by element (exact, not the tanh form).
+    // @param Z Values before the activation, any shape.
+    // @return Same shape as Z.
+    // @math \phi(z) = z \, \Phi(z)
+    pub matrix act_gelu(matrix Z){
+       return to_matrix(to_vector(Z) .* Phi(to_vector(Z)), rows(Z), cols(Z));
+    }
+}

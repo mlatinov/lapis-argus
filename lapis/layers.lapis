@@ -1,0 +1,110 @@
+functions{
+    // Adds b[j] to every element of column j of Z.
+    matrix add_bias(matrix Z, vector b){
+        return Z + rep_matrix(1, rows(Z), 1) * to_matrix(b)';
+    }
+
+    // @laplace
+    // @brief Convolution (1-D or 2-D). The operator E holds the filter size, stride, padding and dilation.
+    // @param A Input maps, n x (L C): one row per image; grid row fastest, then column, then channel.
+    // @param E Patch operator from argus.patches, (Lo K) x L.
+    // @param W Filters, Co x (K C): one row per output channel.
+    // @param b Biases, length Co.
+    // @return Output maps, n x (Lo Co), same layout as A.
+    // @math
+    // Z_{i,\ell_o,o} = b_o + \sum_{k,\kappa} W_{o,\kappa + K(k-1)} \, \tilde{A}_{i,\ell(\ell_o,\kappa),k}
+    pub matrix conv(matrix A, matrix E, matrix W, vector b){
+        int L = cols(E);
+        int C = cols(A) / L;
+        int n = rows(A);
+        int K = cols(W) / C;
+        int Lo = rows(E) / K; 
+        int Co = rows(W);
+
+        // Put pixels in rows, (channel, image) in columns
+        matrix[L, C * n] M = to_matrix(A', L, C * n);
+        
+        // Pick the pixels: each row is one (output pos, filter cell), each column one (channel, image
+        matrix[Lo * K, C * n] Q = to_matrix(E * M, Lo * K, C * n);
+
+        // Reorganize
+        matrix[Lo, K * C * n] Q_new = to_matrix(Q, Lo, K * C * n);
+        matrix[K * C, n * Lo] T = to_matrix(Q_new', K * C, n * Lo);
+
+        // Apply all filters
+        matrix[n * Lo, Co] Z = T' * W' + rep_matrix(1, n * Lo, 1) * to_matrix(b)';
+
+        // Back to one row per image: n × (Lo · Co)
+        matrix[n, Lo * Co] out = to_matrix(Z, n, Lo * Co);
+        return out;
+    }
+    
+    // @laplace
+    // @brief Average pooling, or any other linear map of the grid positions, for each channel.
+    // @param A Maps, n x (L C).
+    // @param P Averaging operator from argus.windows or argus.whole, Lo x L; each row sums to 1.
+    // @return Smaller maps, n x (Lo C).
+    // @math
+    // [\mathrm{pool}(A)]_{i,\ell_o,k} = \sum_\ell P_{\ell_o \ell} A_{i,\ell,k}
+    pub matrix pool(matrix A, matrix P) {
+        int L  = cols(P);            // input positions
+        int C  = cols(A) / L;        // input channels
+        int n  = rows(A);            // images
+        int Lp = rows(P);            // output positions
+        
+        // pixels to rows, (channel, image) to columns 
+        matrix[L, C * n] M = to_matrix(A', L, C * n);
+        
+        // P * A": one GEMM
+        matrix[Lp, C * n] Q = P * M;
+        
+        // back to [n, Lp*C], position fastest / channel slowest
+        matrix[Lp * C, n] R  = to_matrix(Q, Lp * C, n);
+        matrix[n, Lp * C] out = R';
+        return out;
+    }
+
+    // @laplace
+    // @brief Maximum over 2 x 2 windows, for each channel.
+    // @param A Maps, n x (L C).
+    // @param E Patch operator of a 2 x 2 filter with stride 2, (4 Lo) x L.
+    // @return Maps at half resolution, n x (Lo C).
+    // @math [\mathrm{pool}(A)]_{i,\ell_o,k} = \max_{\ell \in W_{\ell_o}} A_{i,\ell,k}
+    pub matrix pool_max(matrix A, matrix E) {
+        int L   = cols(E);            // H·W
+        int C   = cols(A) / L;        // input channels
+        int n   = rows(A);            // images
+        int K   = 4;                  // 2×2 window
+        int Lo  = rows(E) / K;        // output positions = L/4
+        int N   = C * n * Lo;
+        
+        // 0 pixels to rows, (channel, image) to columns   
+        matrix[L, C * n] M = to_matrix(A', L, C * n);
+        
+        // 1 gather the patches 
+        matrix[Lo * K, C * n] Q = E * M;
+        
+        // 2 rotate once : κ becomes the slow index
+        matrix[N, K] R = to_matrix(Q', N, K);
+        
+        // 3 max over κ = elementwise max
+        vector[N] vmax = fmax(fmax(fmax(col(R, 1), col(R, 2)), col(R, 3)), col(R, 4));
+        
+        // 4 regroup and rotate back to [n, Lo·C] layout
+        matrix[C * n, Lo] V     = to_matrix(vmax, C * n, Lo);
+        matrix[Lo * C, n] out_T = to_matrix(V', Lo * C, n);
+        return out_T';
+    }
+
+    // @laplace
+    // @brief Fully connected layer: A W' + 1 b'.
+    // @param A Inputs, n x D (features, or flattened maps).
+    // @param W Weights, H x D (units x inputs, as in axon).
+    // @param b Biases, length H.
+    // @return Values before the activation, n x H.
+    // @math Z = A W^\top + \mathbf{1}_n b^\top
+    pub matrix dense(matrix A, matrix W, vector b){
+        return add_bias(A * W', b);
+    }
+
+}

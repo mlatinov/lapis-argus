@@ -1,0 +1,74 @@
+functions{
+    // @laplace
+    // @brief Log likelihood of one true class per row, summed over the rows.
+    // @param F Class scores, n x G.
+    // @param Y Labels, n x G: 1 for the true class, 0 elsewhere (or probabilities).
+    // @return sum over i, g of Y[i, g] * log softmax(F[i])[g].
+    // @math \sum_i \sum_g Y_{ig} \Big( F_{ig} - \log \sum_{g'} e^{F_{ig'}} \Big)
+    pub real class_loglik(matrix F, matrix Y) {
+        int N = rows(F);
+        int G = cols(F);
+        
+        // Row maxes
+        vector[N] m = col(F, 1);
+        for (g in 2:G){
+            m = fmax(m, col(F, g));
+        }
+        
+        // Row-wise log-sum-exp
+        vector[N] s = rep_vector(0, N);
+        
+        for (g in 1:G){
+            s += exp(col(F, g) - m);
+        }
+        vector[N] lse = m + log(s);
+        
+        real ll = 0;
+        for (g in 1:G){
+            ll += sum(Y[: , g] .* (col(F, g) - lse));
+        }
+        return ll;
+    }
+
+    // @laplace
+    // @brief Softmax of every row: class probabilities from scores.
+    // @param F Class scores, n x G.
+    // @return Probabilities, n x G; every row sums to 1.
+    // @math P_{ig} = e^{F_{ig}} / \sum_{g'} e^{F_{ig'}}
+    pub matrix class_probs(matrix F) {
+        int N = rows(F);
+        int G = cols(F);
+        
+        // Row maxes: m[i] = max_g F[i, g]        
+        vector[N] m = col(F, 1);
+        for (g in 2:G){
+            m = fmax(m, col(F, g));
+        }
+        
+        // Numerator matrix
+        matrix[N, G] E;
+        vector[N] d = rep_vector(0, N);
+        
+        for (g in 1:G){
+            vector[N] eg = exp(col(F, g) - m);   
+            E[:, g] = eg;                         
+            d += eg;                            
+        }
+        
+        // Normalize each column by its per‑image denominator
+        for (g in 1:G){
+            E[:, g] = E[:, g] ./ d;
+        }
+        return E;
+    }
+
+    // @laplace
+    // @brief Log likelihood of independent yes/no labels, summed over rows and labels.
+    // @param F Scores, n x G (log odds).
+    // @param Y Labels, n x G, each 0 or 1; several may be 1 in one row.
+    // @return The sum of the Bernoulli log probabilities.
+    // @math \sum_i \sum_g \big( Y_{ig} F_{ig} - \log(1 + e^{F_{ig}}) \big)
+    pub real label_loglik(matrix F, matrix Y) {
+        return sum(Y .* F - log1p_exp(F));
+    }
+}

@@ -1,0 +1,36 @@
+functions{
+    // @laplace
+    // @brief Log prior of a layer's weights: Normal(0, s / sqrt(inputs per unit)).
+    // @param W Weights or filters, units x inputs.
+    // @param s Scale of the layer: about 1.4 before ReLU-like activations, 1 before tanh.
+    // @return The sum of the log densities, constants included.
+    // @math \sum_{o,d} \log \mathrm{Normal}(W_{od} \mid 0, s / \sqrt{D}), \quad D = \mathrm{cols}(W)
+    pub real prior_weights(matrix W, real s){
+        int D = cols(W);
+        real out;
+
+        for(i in 1:D){
+            for(j in 1:cols(W)){
+                out += lognormal_lpdf(W[j, i] | 0, s / sqrt(D));
+            }
+        }
+        return out;
+    }
+        
+    // @laplace
+    // @brief Log prior of a layer's biases: Normal(0, s).
+    // @param b Biases.
+    // @param s Scale (1 is usual).
+    // @return The sum of the log densities, constants included.
+    // @math \sum_o \log \mathrm{Normal}(b_o \mid 0, s)
+    pub real prior_bias(vector b, real s){
+        int N = num_elements(b);
+        real out;
+
+        for(i in 1:N){
+            out += lognormal_lpdf(b[i] | 0, s);
+        }
+        
+        return out;
+    }
+}
