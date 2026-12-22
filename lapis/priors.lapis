@@ -6,15 +6,7 @@ functions{
     // @return The sum of the log densities, constants included.
     // @math \sum_{o,d} \log \mathrm{Normal}(W_{od} \mid 0, s / \sqrt{D}), \quad D = \mathrm{cols}(W)
     pub real prior_weights(matrix W, real s){
-        int D = cols(W);
-        real out;
-
-        for(i in 1:D){
-            for(j in 1:cols(W)){
-                out += lognormal_lpdf(W[j, i] | 0, s / sqrt(D));
-            }
-        }
-        return out;
+        return  lognormal_lpdf(to_vector(W) | 0, s / sqrt(cols(W)));
     }
         
     // @laplace
@@ -24,13 +16,38 @@ functions{
     // @return The sum of the log densities, constants included.
     // @math \sum_o \log \mathrm{Normal}(b_o \mid 0, s)
     pub real prior_bias(vector b, real s){
-        int N = num_elements(b);
-        real out;
+        return lognormal_lpdf(b | 0, s);
+    }
 
-        for(i in 1:N){
-            out += lognormal_lpdf(b[i] | 0, s);
-        }
-        
-        return out;
+    // @laplace
+    // @brief Heavy-tailed prior of a layer's weights: Student-t(nu, 0, s / sqrt(inputs per unit)).
+    // @param W Weights, units x inputs.
+    // @param s Scale of the layer.
+    // @param nu Degrees of freedom, above 2 (4 is usual).
+    // @return The sum of the log densities, constants included.
+    // @math \sum_{o,d} \log \mathrm{StudentT}(W_{od} \mid \nu, 0, s / \sqrt{D})
+    pub real prior_heavy(matrix W, real s, real nu){
+        return student_t_lpdf(to_vector(W) | nu, 0, s / sqrt(cols(W)));
+    }
+
+    // @laplace
+    // @brief Prior that makes neighbouring cells of a filter alike.
+    // @param W Filters, Co x (K C).
+    // @param U Lower Cholesky factor of the K x K correlation matrix of the cells (argus.smooth).
+    // @param s Scale of the layer, as in prior_weights.
+    // @return The sum of the log densities, constants included.
+    // @math \sum_{o,k} \log \mathrm{Normal}_K(W_{o,k} \mid 0, (s^2 / D) U U^\top)
+    pub real prior_smooth(matrix W, matrix U, real s){
+        int D  = cols(W); // D = KC
+        int Co = rows(W);
+        int K  = rows(U);
+        int C  = D / K;
+
+        // Rotate W 
+        matrix[K, C * Co] V = mdivide_left_tri_low(to_matrix(W, K, C * Co), U);
+        real log_normal_part = normal_lpdf(to_vector(V) | 0, s);
+        real log_det_part    = Co * C * sum(log(diagonal(U)));
+
+        return log_normal_part - log_det_part;
     }
 }
