@@ -120,13 +120,13 @@ functions{
         vector[N] mu = A * rep_vector(1, D) / D;
         
         // Centred
-        matrix[N, D] C = A - to_matrix(mu .* rep_vector(1, D), N, D)';
+        matrix[N, D] C = A - to_matrix(mu) * rep_matrix(1, 1, D);
 
         // Variance of each row
         vector[N] v = rows_dot_self(C) / D;
 
         // Scale the rows
-        matrix[N, D] out = diag_matrix(pow(v + eps, -1/2)) * C;
+        matrix[N, D] out = diag_pre_multiply(1 ./ sqrt(v + eps), C);
 
         return out;
 

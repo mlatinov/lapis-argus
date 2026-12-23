@@ -4,7 +4,7 @@ functions{
         int C  = cols(A) / L;
         int N  = rows(A);
         int B  = cols(W);
-        int K  = cols(W) / (C * C);
+        int K  = rows(W) / (C * C);   // column l of W holds the C x (K C) filters of block l
 
         matrix[N, L * C] Z = A;
 
@@ -13,10 +13,10 @@ functions{
             vector[C]        b_l = col(b, l);
 
             // Pre-activation -> normalization -> Silu -> conv
-            matrix[N, L * C] Z_n = norm_layer(Z, 10e-15);
+            matrix[N, L * C] Z_n = norm_layer(Z, 1e-5);
             matrix[N, L * C] Z_a = act_silu(Z_n);         
             matrix[N, L * C] F_l = conv(Z_a, E, W_l, b_l);
-            Z = Z + F_l;
+            Z = Z + F_l / sqrt(B);       // keeps the prior variance about 2 at any depth
         }
 
         return Z;

@@ -6,7 +6,7 @@ functions{
     // @return The sum of the log densities, constants included.
     // @math \sum_{o,d} \log \mathrm{Normal}(W_{od} \mid 0, s / \sqrt{D}), \quad D = \mathrm{cols}(W)
     pub real prior_weights(matrix W, real s){
-        return  lognormal_lpdf(to_vector(W) | 0, s / sqrt(cols(W)));
+        return  normal_lpdf(to_vector(W) | 0, s / sqrt(cols(W)));
     }
         
     // @laplace
@@ -16,7 +16,7 @@ functions{
     // @return The sum of the log densities, constants included.
     // @math \sum_o \log \mathrm{Normal}(b_o \mid 0, s)
     pub real prior_bias(vector b, real s){
-        return lognormal_lpdf(b | 0, s);
+        return normal_lpdf(b | 0, s);
     }
 
     // @laplace
@@ -43,9 +43,9 @@ functions{
         int K  = rows(U);
         int C  = D / K;
 
-        // Rotate W 
-        matrix[K, C * Co] V = mdivide_left_tri_low(to_matrix(W, K, C * Co), U);
-        real log_normal_part = normal_lpdf(to_vector(V) | 0, s);
+        // Rotate W: one column per filter and channel, cells in the rows. Then solve U V = W
+        matrix[K, C * Co] V = mdivide_left_tri_low(U, to_matrix(W', K, C * Co));
+        real log_normal_part = normal_lpdf(to_vector(V) | 0, s / sqrt(D));
         real log_det_part    = Co * C * sum(log(diagonal(U)));
 
         return log_normal_part - log_det_part;
