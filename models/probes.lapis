@@ -1,0 +1,31 @@
+// Private helpers for the tests. A test case compares one number, so a probe
+// multiplies a layer's output by fixed weights R and adds everything up: one
+// wrong, missing or swapped element changes the sum.
+functions {
+    real weigh(matrix Z, matrix R) {
+        return sum(to_vector(Z) .* to_vector(R));
+    }
+
+    real probe_relu(matrix Z, matrix R)                   { return weigh(act_relu(Z), R); }
+    real probe_leaky_relu(matrix Z, real slope, matrix R) { return weigh(act_leaky_relu(Z, slope), R); }
+    real probe_silu(matrix Z, matrix R)                   { return weigh(act_silu(Z), R); }
+    real probe_gelu(matrix Z, matrix R)                   { return weigh(act_gelu(Z), R); }
+
+    real probe_conv(matrix A, matrix E, matrix W, vector b, matrix R) {
+        return weigh(conv(A, E, W, b), R);
+    }
+    real probe_pointwise(matrix A, matrix W, vector b, matrix R) {
+        return weigh(conv_pointwise(A, W, b), R);
+    }
+    real probe_depthwise(matrix A, matrix E, matrix W, vector b, matrix R) {
+        return weigh(conv_depthwise(A, E, W, b), R);
+    }
+    real probe_norm(matrix A, real eps, matrix R)      { return weigh(norm_layer(A, eps), R); }
+    real probe_pool(matrix A, matrix P, matrix R)      { return weigh(pool(A, P), R); }
+    real probe_pool_max(matrix A, matrix E, matrix R)  { return weigh(pool_max(A, E), R); }
+    real probe_dense(matrix A, matrix W, vector b, matrix R) { return weigh(dense(A, W, b), R); }
+    real probe_probs(matrix F, matrix R)               { return weigh(class_probs(F), R); }
+    real probe_res_blocks(matrix A, matrix E, matrix W, matrix b, matrix R) {
+        return weigh(res_blocks(A, E, W, b), R);
+    }
+}

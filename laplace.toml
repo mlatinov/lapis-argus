@@ -1,0 +1,8 @@
+name = "argus"
+version = "0.1.0"
+description = "Layers, likelihoods and priors for small Bayesian convolutional networks"
+authors = ["Metodi Latinov"]
+license = "MIT"
+repository = "https://github.com/mlatinov/lapis-argus"
+kind = "models"
+laplace = ">=0.7"
